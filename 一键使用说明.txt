@@ -1,0 +1,17 @@
+Agent API Guard 一键使用说明
+
+1. 双击“一键启动.bat”。
+2. 第一次启动会自动安装依赖，可能需要 1-3 分钟。
+3. 浏览器会自动打开：http://127.0.0.1:8787
+4. 页面里可以：
+   - 粘贴文本检测
+   - 上传 MCP JSON 文件检测
+   - 填第三方 API URL 做中转检测
+5. 停止服务：回到黑色命令行窗口，按 Ctrl + C，然后关闭窗口。
+
+API 中转检测说明：
+- Method 选择 GET/POST 等。
+- URL 填第三方 API 地址，例如 https://api.example.com/search?q=test
+- Headers JSON 可填 Authorization 等请求头。
+- Body JSON / 文本适合 POST/PUT/PATCH。
+- 工具默认禁止访问 localhost、内网 IP、169.254.169.254 等地址，防止本地代理被滥用。
