@@ -22,6 +22,8 @@ class FindingCategory(str, Enum):
     URL_RISK = "url_risk"
     MCP_SCHEMA = "mcp_schema"
     PARSE_ERROR = "parse_error"
+    API_SPEC = "api_spec"
+    ACCESS_POLICY = "access_policy"
 
 
 SEVERITY_ORDER = {

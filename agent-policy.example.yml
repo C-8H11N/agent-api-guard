@@ -1,0 +1,15 @@
+rules:
+  - name: allow-read-only-production-api
+    tool: "guarded_api_request"
+    action: allow
+    methods: [GET, HEAD, OPTIONS]
+    domains: [api.example.com]
+
+  - name: confirm-ticket-creation
+    tool: "create_ticket"
+    action: confirm
+    methods: [POST]
+
+  - name: deny-destructive-tools
+    tool: "*delete*"
+    action: deny

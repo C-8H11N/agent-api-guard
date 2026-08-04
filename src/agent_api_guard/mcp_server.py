@@ -8,10 +8,12 @@ from typing import Any
 from pydantic import ValidationError
 
 from agent_api_guard.proxy import ProxyRequest, guarded_request
+from agent_api_guard.openapi_audit import audit_openapi
+from agent_api_guard.policy import ActionRequest, evaluate_action
 from agent_api_guard.scanner import Guard
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "agent-api-guard", "version": "0.1.0"}
+SERVER_INFO = {"name": "agent-api-guard", "version": "0.3.0"}
 
 guard = Guard()
 
@@ -82,6 +84,17 @@ async def _call_tool(request_id: Any, params: dict[str, Any]) -> dict[str, Any]:
         result = guard.scan_json(payload).model_dump(mode="json")
         return _text_result(request_id, result)
 
+    if name == "guard_audit_openapi":
+        result = audit_openapi(args.get("spec")).model_dump(mode="json")
+        return _text_result(request_id, result)
+
+    if name == "guard_evaluate_action":
+        try:
+            result = evaluate_action(ActionRequest(**args)).model_dump(mode="json")
+            return _text_result(request_id, result)
+        except ValidationError as exc:
+            return _error(request_id, -32602, exc.errors())
+
     return _error(request_id, -32602, f"Unknown tool: {name}")
 
 
@@ -100,10 +113,33 @@ def _tools() -> list[dict[str, Any]]:
                     "body": {"type": "string", "description": "Optional raw request body."},
                     "json_body": {"description": "Optional JSON request body."},
                     "return_mode": {"type": "string", "enum": ["sanitized", "raw"], "default": "sanitized"},
+                    "user_confirmed": {"type": "boolean", "default": False, "description": "Set true only after the user explicitly confirms this exact state-changing request."},
+                    "confirmation_token": {"type": "string", "description": "Action-bound token returned by guard_evaluate_action after policy preflight."},
                 },
                 "required": ["url"],
                 "additionalProperties": False,
             },
+        },
+        {
+            "name": "guard_audit_openapi",
+            "description": "Audit an OpenAPI or Swagger document for missing authentication, insecure servers, weak schemas, and state-changing operations.",
+            "inputSchema": {"type": "object", "properties": {"spec": {"type": "object"}}, "required": ["spec"], "additionalProperties": False},
+        },
+        {
+            "name": "guard_evaluate_action",
+            "description": "Evaluate whether an API or tool action is read-only, blocked, or requires explicit human confirmation.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "method": {"type": "string", "enum": ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]},
+                    "target": {"type": "string"},
+                    "user_confirmed": {"type": "boolean", "default": False},
+                    "confirmation_token": {"type": "string"},
+                },
+                "required": ["name"],
+                "additionalProperties": False
+            }
         },
         {
             "name": "guard_scan_text",

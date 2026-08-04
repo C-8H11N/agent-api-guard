@@ -1,6 +1,6 @@
 # Agent API Guard
 
-本地离线 Agent API / MCP / Tool 输出审查工具。它提供 Python SDK、CLI 和 FastAPI 单页 Web UI，用于在第三方内容进入 Agent 上下文或触发工具调用前检测风险。
+本地优先的 Agent API / MCP / Tool 安全网关。v0.3 在内容检测、OpenAPI 攻击面审计和工具权限策略之上，加入只读调查 Agent、动作指纹确认、双语界面和标准化报告导出。
 
 ## 能力
 
@@ -10,6 +10,13 @@
 - Secret / Token / 私钥检测与脱敏
 - URL 风险检测
 - MCP / Tool schema 风险检测
+- OpenAPI / Swagger 安全审计
+- 工具和 API 动作权限判定
+- POST / PUT / PATCH / DELETE 人工确认策略
+- YAML Allow / Confirm / Deny 策略
+- 多供应商只读调查 Agent 与规则引用校验
+- 中文 / English 界面
+- Markdown / SARIF 报告导出
 - 风险评分、阻断判断、脱敏预览
 
 默认不调用任何云端 AI/LLM。
@@ -46,7 +53,7 @@ Windows 下直接双击：
 第一次启动会自动安装依赖，并打开浏览器：
 
 ```text
-http://127.0.0.1:8787
+http://127.0.0.1:8790
 ```
 
 停止服务：回到启动窗口，按 `Ctrl + C`。
@@ -60,16 +67,80 @@ http://127.0.0.1:8787
 ## Web UI 手动启动
 
 ```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8787
+uvicorn app.main:app --host 127.0.0.1 --port 8790
 ```
 
 打开：
 
 ```text
-http://127.0.0.1:8787
+http://127.0.0.1:8790
 ```
 
 页面支持文本扫描、MCP JSON 文件上传、API 中转检测、风险表格、风险总分、是否阻断和脱敏结果预览。
+
+### OpenAPI 安全审计
+
+上传 `.json`、`.yaml` 或 `.yml` 格式的 OpenAPI/Swagger 文档，系统会在本机检查：
+
+- 未声明认证方案或未受认证保护的接口
+- 非本机 HTTP 明文服务器
+- Query String 中传递 API Key
+- POST、PUT、PATCH、DELETE 等状态变更接口
+- 缺少类型、长度、格式或枚举约束的参数
+- 缺少 Request Body Schema 或成功响应定义
+
+也可以使用 CLI：
+
+```powershell
+agent-guard audit-openapi --input openapi.yaml --format json
+```
+
+### 工具调用权限策略
+
+默认策略将 GET、HEAD、OPTIONS 视为只读动作；POST、PUT、PATCH、DELETE，以及名称中包含删除、执行命令、支付、转账、发送邮件等语义的工具，需要针对本次动作的明确人工确认。
+
+```powershell
+agent-guard evaluate-action --name delete_user --method DELETE
+agent-guard evaluate-action --name delete_user --method DELETE --confirmed
+```
+
+复制示例策略后可按工具、HTTP 方法和域名覆盖默认行为：
+
+```powershell
+Copy-Item agent-policy.example.yml agent-policy.yml
+```
+
+```yaml
+rules:
+  - name: allow-production-reads
+    tool: guarded_api_request
+    action: allow
+    methods: [GET]
+    domains: [api.example.com]
+
+  - name: deny-delete-tools
+    tool: "*delete*"
+    action: deny
+```
+
+规则按文件中的顺序首次命中生效。`confirm` 动作返回一次动作指纹令牌；只有工具名称、Method 和目标地址保持不变时，人工确认才有效。
+
+### 只读调查 Agent
+
+先完成文本、MCP 或 OpenAPI 审计，再在页面的 Agent 区域配置供应商并生成分析。支持 OpenAI、DeepSeek、Qwen、Kimi 和自定义 OpenAI 兼容接口。
+
+- 最多向模型发送 40 条结构化风险项，不发送原始上传文件。
+- API Key 仅用于当前请求，不写入磁盘。
+- 远程模型接口必须使用 HTTPS；localhost 本地模型可使用 HTTP。
+- Agent 没有工具执行能力，也不会请求审计目标。
+- 安全结论必须引用 `[R#规则号]`；不存在的引用会被自动标记。
+
+### 报告导出
+
+完成扫描后可在风险结果区域导出：
+
+- Markdown：适合人工复核、归档和提交安全报告。
+- SARIF 2.1.0：适合后续接入 GitHub Code Scanning 或其他安全平台。
 
 ## API 中转检测
 
@@ -84,7 +155,8 @@ http://127.0.0.1:8787
 ```
 
 4. POST/PUT/PATCH 可在 Body 中填 JSON 或文本。
-5. 点击“一键请求并检测”。
+5. 写操作需要勾选“已确认执行本次请求”。
+6. 点击“一键请求并检测”。
 
 后端接口：
 
@@ -132,6 +204,8 @@ POST /api/proxy/request
 - `guarded_api_request`：通过 Guard 请求第三方 API，自动检测、脱敏或阻断。
 - `guard_scan_text`：扫描一段文本。
 - `guard_scan_json`：扫描 JSON 对象。
+- `guard_audit_openapi`：审计 OpenAPI/Swagger 文档。
+- `guard_evaluate_action`：判断工具/API 动作是否允许或需要人工确认。
 
 持续检测的关键是：Agent 调第三方 API 时使用 `guarded_api_request`，不要直接访问第三方 API。这样每次请求都会自动检测。
 
@@ -160,7 +234,7 @@ Agent API Guard 负责第三方 API / MCP / Tool 响应安全检测
 4. 如果你自己写工具代码，调用本地接口：
 
 ```http
-POST http://127.0.0.1:8787/api/proxy/request
+POST http://127.0.0.1:8790/api/proxy/request
 ```
 
 请求体示例：
@@ -193,5 +267,15 @@ else:
 ## 测试
 
 ```bash
-python -m pytest
+.\.venv\Scripts\python.exe -m pytest
 ```
+
+当前回归包含 22 项测试，覆盖检测器、脱敏、API、代理安全限制、OpenAPI 审计、动作策略、动作指纹和 Agent 引用校验。
+
+## 安全边界
+
+- 上传文件最大 5 MiB；代理请求体最大 1 MiB；上游响应最多分析 2 MiB。
+- 默认禁止 localhost、私网、link-local、保留地址和云 metadata 地址。
+- 默认不跟随 HTTP 重定向。
+- 有副作用的 HTTP 方法必须提供本次动作的人工确认标记。
+- 规则结果可能存在误报或漏报，不应作为唯一的授权依据。

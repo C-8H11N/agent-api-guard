@@ -10,6 +10,8 @@ import typer
 from agent_api_guard.config import load_config
 from agent_api_guard.models import Severity
 from agent_api_guard.normalize import parse_maybe_json
+from agent_api_guard.openapi_audit import audit_openapi
+from agent_api_guard.policy import ActionRequest, evaluate_action
 from agent_api_guard.report import print_text_report, result_to_json, to_pretty_json
 from agent_api_guard.scanner import Guard
 
@@ -98,3 +100,30 @@ def sanitize(
         Path(output).write_text(rendered, encoding="utf-8")
     else:
         typer.echo(rendered)
+
+
+@app.command("audit-openapi")
+def audit_openapi_command(
+    input: str = typer.Option(..., "--input", "-i", help="OpenAPI JSON/YAML file or '-' for stdin"),
+    format: str = typer.Option("text", "--format"),
+    fail_on: Severity = typer.Option(Severity.HIGH, "--fail-on"),
+) -> None:
+    raw = _read_input(input)
+    payload, parsed = parse_maybe_json(raw)
+    if not parsed:
+        import yaml
+        payload = yaml.safe_load(raw)
+    _emit(audit_openapi(payload, fail_on), format, fail_on)
+
+
+@app.command("evaluate-action")
+def evaluate_action_command(
+    name: str = typer.Option(..., "--name"),
+    method: str = typer.Option("GET", "--method"),
+    target: str | None = typer.Option(None, "--target"),
+    confirmed: bool = typer.Option(False, "--confirmed"),
+) -> None:
+    preflight = evaluate_action(ActionRequest(name=name, method=method.upper(), target=target))
+    decision = evaluate_action(ActionRequest(name=name, method=method.upper(), target=target, user_confirmed=True, confirmation_token=preflight.confirmation_token)) if confirmed and preflight.confirmation_token else preflight
+    typer.echo(to_pretty_json(decision.model_dump(mode="json")))
+    raise typer.Exit(0 if decision.allowed else 2)

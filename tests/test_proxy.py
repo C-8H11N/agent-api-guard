@@ -19,6 +19,15 @@ def test_proxy_blocks_localhost():
     assert "Blocked unsafe" in response.text
 
 
+def test_proxy_requires_confirmation_for_state_changing_methods():
+    response = client.post(
+        "/api/proxy/request",
+        json={"url": "https://example.com/users", "method": "POST", "json_body": {"name": "demo"}},
+    )
+    assert response.status_code == 400
+    assert "requires explicit human confirmation" in response.text
+
+
 @respx.mock
 def test_proxy_scans_upstream_response():
     respx.get("https://example.com/data").mock(

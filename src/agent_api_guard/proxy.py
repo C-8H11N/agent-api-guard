@@ -9,10 +9,12 @@ import httpx
 from pydantic import BaseModel, Field
 
 from agent_api_guard.normalize import parse_maybe_json
+from agent_api_guard.policy import ActionRequest, evaluate_action
 from agent_api_guard.scanner import Guard
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 TIMEOUT_SECONDS = 10.0
+MAX_REQUEST_BODY_BYTES = 1024 * 1024
 BLOCKED_HOSTS = {"localhost", "localhost.localdomain", "0.0.0.0", "169.254.169.254"}
 HOP_BY_HOP_HEADERS = {
     "connection",
@@ -36,10 +38,16 @@ class ProxyRequest(BaseModel):
     body: str | None = None
     json_body: Any | None = None
     return_mode: Literal["sanitized", "raw"] = "sanitized"
+    user_confirmed: bool = False
+    confirmation_token: str | None = Field(default=None, max_length=128)
 
 
 async def guarded_request(request: ProxyRequest, guard: Guard) -> dict[str, Any]:
     _validate_url(request.url)
+    decision = evaluate_action(ActionRequest(name="guarded_api_request", method=request.method, target=request.url, user_confirmed=request.user_confirmed, confirmation_token=request.confirmation_token))
+    if not decision.allowed:
+        raise ValueError("This state-changing request requires explicit human confirmation")
+    _validate_request_size(request)
     headers = _safe_headers(request.headers)
     async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
         response = await client.request(
@@ -67,11 +75,21 @@ async def guarded_request(request: ProxyRequest, guard: Guard) -> dict[str, Any]
         "risk_score": scan.risk_score,
         "response": safe_response,
         "scan_result": scan.model_dump(mode="json"),
+        "policy_decision": decision.model_dump(mode="json"),
     }
 
 
 def _safe_headers(headers: dict[str, str]) -> dict[str, str]:
     return {key: value for key, value in headers.items() if key.lower() not in HOP_BY_HOP_HEADERS}
+
+
+def _validate_request_size(request: ProxyRequest) -> None:
+    body_size = len(request.body.encode("utf-8")) if request.body is not None else 0
+    if request.json_body is not None:
+        import json
+        body_size += len(json.dumps(request.json_body, ensure_ascii=False).encode("utf-8"))
+    if body_size > MAX_REQUEST_BODY_BYTES:
+        raise ValueError("Request body exceeds the 1 MiB safety limit")
 
 
 def _validate_url(url: str) -> None:

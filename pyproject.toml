@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-api-guard"
-version = "0.1.0"
+version = "0.3.0"
 description = "Local offline guard for Agent API, MCP, and tool outputs"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "respx>=0.22"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "respx>=0.22"]
 
 [project.scripts]
 agent-guard = "agent_api_guard.cli:app"
