@@ -1,5 +1,7 @@
 # Agent API Guard
 
+[![CI](https://github.com/C-8H11N/agent-api-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/C-8H11N/agent-api-guard/actions/workflows/ci.yml)
+
 本地优先的 Agent API / MCP / Tool 安全网关。v0.3 在内容检测、OpenAPI 攻击面审计和工具权限策略之上，加入只读调查 Agent、动作指纹确认、双语界面和标准化报告导出。
 
 ## 能力
